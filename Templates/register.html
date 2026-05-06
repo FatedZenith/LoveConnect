@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LoveConnect — Create Account</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0d0d14;
+    --surface:  #16161f;
+    --border:   #2a2a3a;
+    --rose:     #e8476a;
+    --rose-dim: #c73458;
+    --text:     #f0eee8;
+    --muted:    #7a7a90;
+    --input-bg: #1e1e2a;
+  }
+
+  html, body {
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+  }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3rem 1rem;
+  }
+
+  .form-box {
+    width: 100%;
+    max-width: 480px;
+  }
+
+  .logo {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 2.2rem;
+    font-weight: 300;
+    margin-bottom: 0.3rem;
+  }
+  .logo span { color: var(--rose); }
+
+  .form-box h2 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.7rem;
+    font-weight: 400;
+    margin-bottom: 0.3rem;
+    margin-top: 1.6rem;
+  }
+
+  .form-box > p {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-bottom: 2rem;
+  }
+  .form-box > p a { color: var(--rose); text-decoration: none; }
+
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+
+  .field { margin-bottom: 1.1rem; }
+
+  .field label {
+    display: block;
+    font-size: 0.73rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.45rem;
+  }
+
+  .field input,
+  .field select,
+  .field textarea {
+    width: 100%;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.8rem 1rem;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.93rem;
+    outline: none;
+    transition: border-color 0.2s;
+    appearance: none;
+  }
+
+  .field select option { background: var(--surface); }
+  .field textarea { resize: vertical; min-height: 80px; }
+
+  .field input:focus,
+  .field select:focus,
+  .field textarea:focus { border-color: var(--rose); }
+
+  .error-msg {
+    background: rgba(232,71,106,0.12);
+    border: 1px solid rgba(232,71,106,0.35);
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    font-size: 0.85rem;
+    color: var(--rose);
+    margin-bottom: 1.2rem;
+  }
+
+  .btn-primary {
+    width: 100%;
+    background: var(--rose);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 0.9rem;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1rem;
+    font-weight: 500;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: background 0.2s, transform 0.1s;
+    margin-top: 0.4rem;
+  }
+  .btn-primary:hover  { background: var(--rose-dim); }
+  .btn-primary:active { transform: scale(0.98); }
+</style>
+</head>
+<body>
+<div class="form-box">
+  <div class="logo">Love<span>Connect</span></div>
+  <h2>Create your account</h2>
+  <p>Already have one? <a href="/login">Sign in</a></p>
+
+  {% if error %}
+  <div class="error-msg">{{ error }}</div>
+  {% endif %}
+
+  <form method="POST" action="/register">
+    <div class="row">
+      <div class="field">
+        <label>First Name</label>
+        <input type="text" name="first_name" placeholder="Alex" required/>
+      </div>
+      <div class="field">
+        <label>Last Name</label>
+        <input type="text" name="last_name" placeholder="Johnson"/>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Username *</label>
+      <input type="text" name="username" placeholder="alex_j" required/>
+    </div>
+
+    <div class="field">
+      <label>Email *</label>
+      <input type="email" name="email" placeholder="alex@email.com" required/>
+    </div>
+
+    <div class="field">
+      <label>Password *</label>
+      <input type="password" name="password" placeholder="••••••••" required/>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label>Age *</label>
+        <input type="number" name="age" placeholder="25" min="18" max="100" required/>
+      </div>
+      <div class="field">
+        <label>Gender *</label>
+        <select name="gender" required>
+          <option value="" disabled selected>Select</option>
+          <option value="Male">Male</option>
+          <option value="Female">Female</option>
+          <option value="Non-binary">Non-binary</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Bio</label>
+      <textarea name="bio" placeholder="Tell people a little about yourself..."></textarea>
+    </div>
+
+    <button class="btn-primary" type="submit">Create Account</button>
+  </form>
+</div>
+</body>
+</html>

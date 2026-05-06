@@ -1,0 +1,539 @@
+{
+    "type": "MySQLNotebook",
+    "version": "1.0",
+    "caption": "DB Notebook",
+    "content": "\\about\nDROP TRIGGER IF EXISTS dAV1.trg_AutoMatch;\nSELECT TRIGGER_NAME FROM INFORMATION_SCHEMA.TRIGGERS\nWHERE TRIGGER_SCHEMA = 'dAV1';\nCREATE DATABASE IF NOT EXISTS datingApp_TEST;\nUSE datingApp_TEST;\n\n\n/* \n    SQL Script for Dating App Version 1.0\n    03/15/2026\n    This script creates the database schema for a dating application, including tables for accounts, \n    profiles, photos, messages, conversations, notifications, likes, matches, preferences, blocked accounts, \n    reports, locations, and payments. It also includes a trigger for automatic matching and a stored\n    procedure for recording likes and determining matches.\n*/\n\n\n\nDROP SCHEMA IF EXISTS dAV1;\nCREATE SCHEMA dAV1;\nUSE dAV1;\n\n\n\nCREATE TABLE dAV1.Account (\n    accountID INT NOT NULL AUTO_INCREMENT,\n    Username VARCHAR(50) NOT NULL UNIQUE,\n    Email VARCHAR(100) NOT NULL UNIQUE,\n        CONSTRAINT CHK_Email CHECK (Email LIKE '%@%.%'),  -- Basic email format check\n    PasswordHash VARCHAR(255) NOT NULL,\n    FirstName VARCHAR(50) NULL,\n    LastName VARCHAR(50) NULL,\n    CreatedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT PK_Account PRIMARY KEY(accountID),\n    LastLogin DATETIME NULL\n);\n\n\n\nCREATE TABLE dAV1.Profile (\n    profileID INT NOT NULL AUTO_INCREMENT,           -- ← Simple PK\n    accountID INT NOT NULL UNIQUE,  -- 1:1 with Account\n    Content LONGTEXT NOT NULL,\n    CreatedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    Bio VARCHAR(500) NULL,\n    Age INT NULL,\n    Gender VARCHAR(20) NULL,\n    ProfilePicture VARCHAR(255) NULL,\n    CONSTRAINT PK_Profile PRIMARY KEY (profileID), -- ← Simple PK\n    CONSTRAINT check_age CHECK (Age >= 18 AND Age <= 100),  -- Age constraint   \n    FOREIGN KEY (accountID) REFERENCES dAV1.Account(accountID) ON DELETE CASCADE\n);\n\n\nCREATE TABLE dAV1.Photos (\n    photoID      INT NOT NULL AUTO_INCREMENT,\n    profileID    INT NOT NULL,\n    PhotoURL     VARCHAR(255) NOT NULL,\n    UploadedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT PK_Photos PRIMARY KEY (photoID),           -- ← Simple PK\n    CONSTRAINT FK_Photos_Profile FOREIGN KEY (profileID)\n        REFERENCES dAV1.Profile(profileID) ON DELETE CASCADE\n);\n\n\nCREATE TABLE dAV1.Message (\n    messageID         INT NOT NULL AUTO_INCREMENT,\n    senderAccountID   INT NOT NULL,\n    receiverAccountID INT NOT NULL,\n    Content           LONGTEXT NOT NULL,\n    SentDate          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT PK_Message PRIMARY KEY (messageID),\n    -- ← NO CASCADE on either FK; dual cascade to same table causes issues\n    -- Account deletion should be handled via sp_DeleteAccount or soft-delete\n    CONSTRAINT FK_Message_Sender   FOREIGN KEY (senderAccountID)\n        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION,\n    CONSTRAINT FK_Message_Receiver FOREIGN KEY (receiverAccountID)\n        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION\n);\n\n\nCREATE TABLE dAV1.Conversation (\n    conversationID INT NOT NULL AUTO_INCREMENT,\n    accountID1     INT NOT NULL,\n    accountID2     INT NOT NULL,\n    CONSTRAINT PK_Conversation PRIMARY KEY (conversationID),\n    -- ← NO CASCADE on either; same dual-path issue\n    CONSTRAINT FK_Conversation_Account1 FOREIGN KEY (accountID1)\n        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION,\n    CONSTRAINT FK_Conversation_Account2 FOREIGN KEY (accountID2)\n        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION\n);\n\n\n\nCREATE TABLE dAV1.Notifications (\n    notificationID INT NOT NULL AUTO_INCREMENT,  \n    accountID INT NOT NULL,\n    Message VARCHAR(255) NOT NULL,\n    IsRead TINYINT(1) NOT NULL DEFAULT 0,\n    CreatedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT PK_Notifications PRIMARY KEY (notificationID), \n    CONSTRAINT FK_Notifications_Account FOREIGN KEY (accountID)\n        REFERENCES dAV1.Account(accountID) ON DELETE CASCADE\n);\n\n\n\nCREATE TABLE dAV1.Likes (\n    likerID INT NOT NULL,           -- Who liked\n    likedID INT NOT NULL,           -- Who was liked\n    LikedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    `action` VARCHAR(10) NOT NULL DEFAULT 'like',  -- 'like'/'pass'\n    CONSTRAINT PK_Likes PRIMARY KEY (likerID, likedID),  -- Composite = WEAK ENTITY\n    CONSTRAINT CK_Likes_action CHECK (`action` IN ('like', 'pass')),\n    CONSTRAINT FK_Likes_Liker FOREIGN KEY (likerID) REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION,\n    CONSTRAINT FK_Likes_Liked FOREIGN KEY (likedID) REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION\n);\n\n\n\n\nCREATE TABLE dAV1.`Match` (\n    matchID INT NOT NULL AUTO_INCREMENT,\n    accountID1 INT NOT NULL,\n    accountID2 INT NOT NULL,\n    MatchedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT PK_Match PRIMARY KEY (matchID),\n    CONSTRAINT FK_Match_Account1 FOREIGN KEY (accountID1)\n        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION,\n    CONSTRAINT FK_Match_Account2 FOREIGN KEY (accountID2)\n        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION\n);\n\n\n\n\nCREATE TABLE dAV1.Preferences (\n    preferenceID INT NOT NULL AUTO_INCREMENT,\n    accountID INT NOT NULL,\n    MinAge INT NULL,\n    MaxAge INT NULL,\n    PreferredGender VARCHAR(20),\n    PRIMARY KEY (accountID, preferenceID),  -- Composite PK\n    KEY(preferenceID),\n    FOREIGN KEY (accountID) REFERENCES dAV1.Account(accountID) ON DELETE CASCADE\n);\n\n\n\nCREATE TABLE dAV1.BlockedAccounts (\n    blockerID INT NOT NULL,         -- Who blocked\n    blockedID INT NOT NULL,         -- Who was blocked\n    BlockedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT PK_BlockedAccounts PRIMARY KEY (blockerID, blockedID),\n    CONSTRAINT FK_Blocked_Blocker FOREIGN KEY (blockerID)\n        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION,\n    CONSTRAINT FK_Blocked_Blocked FOREIGN KEY (blockedID)\n        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION\n);\n\n\n\nCREATE TABLE dAV1.Report (\n    reportID INT NOT NULL AUTO_INCREMENT,\n    accountID INT NOT NULL,          -- Reporter\n    reportedAccountID INT NOT NULL,   -- The account being reported\n    Reason VARCHAR(255),\n    PRIMARY KEY (accountID, reportID),  -- Composite PK\n    KEY(reportID),\n    FOREIGN KEY (accountID) REFERENCES dAV1.Account(accountID),\n    FOREIGN KEY (reportedAccountID) REFERENCES dAV1.Account(accountID)\n);\n\n\n\nCREATE TABLE dAV1.Location (\n    locationID    INT NOT NULL AUTO_INCREMENT,\n    accountID INT NOT NULL,\n    Latitude FLOAT NULL,\n    Longitude FLOAT NULL,\n    Country VARCHAR(50)  NULL,\n    StateProvince VARCHAR(100) NULL,\n    UpdatedDate   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT PK_Location PRIMARY KEY(locationID),\n    CONSTRAINT FK_Location_Account FOREIGN KEY (accountID)\n        REFERENCES dAV1.Account(accountID) ON DELETE CASCADE\n);\n\n\nCREATE TABLE dAV1.Payment (\n    paymentID INT NOT NULL AUTO_INCREMENT,        \n    accountID INT NOT NULL,\n    Amount DECIMAL(10, 2) NOT NULL,\n    PaymentDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT PK_Payment PRIMARY KEY(paymentID), \n    CONSTRAINT FK_Payment_Account FOREIGN KEY (accountID)\n     REFERENCES dAV1.Account(accountID) ON DELETE CASCADE\n);\n\n\n/* \n    Trigger to automatically create a match when two users like each other.\n    It checks for mutual likes and ensures that a match is only created once per pair of users.\n*/\nDELIMITER $$\nCREATE TRIGGER dAV1.trg_AutoMatch\nAFTER INSERT ON dAV1.Likes\nFOR EACH ROW\nBEGIN\n    DECLARE v_mutualLike INT DEFAULT 0;\n    DECLARE v_matchExists INT DEFAULT 0;\n    SELECT COUNT(*) INTO v_mutualLike\n    FROM dAV1.Likes\n    WHERE likerID = NEW.likedID\n      AND likedID = NEW.likerID\n      AND `action` = 'like';\n    SELECT COUNT(*) INTO v_matchExists\n    FROM dAV1.`Match`\n    WHERE (accountID1 = NEW.likerID AND accountID2 = NEW.likedID)\n    OR (accountID1 = NEW.likedID AND accountID2 = NEW.likerID);\n    IF NEW.`action` = 'like' AND v_mutualLike > 0 AND v_matchExists = 0 THEN\n        INSERT INTO dAV1.`Match` (accountID1, accountID2)\n        VALUES (NEW.likerID, NEW.likedID);\n    END IF;\nEND$$\n\n\n\n\n/* \n    Stored procedure to record a like or pass action and determine if it results in a match.\n    It validates input, checks for existing interactions, and returns whether a match was created.\n*/\nDELIMITER $$\n\nCREATE PROCEDURE dAV1.sp_RecordLike(\n    IN  p_likerID INT,\n    IN  p_likedID INT,\n    IN  p_action  VARCHAR(10),\n    OUT p_isMatch TINYINT(1)\n)\nBEGIN\n    DECLARE EXIT HANDLER FOR SQLEXCEPTION RESIGNAL;\n\n    SET p_isMatch = 0;  -- safe default\n\n    IF p_action NOT IN ('like', 'pass') THEN\n        SIGNAL SQLSTATE '45000'\n            SET MESSAGE_TEXT = 'Invalid action. Must be ''like'' or ''pass''.';\n    END IF;\n\n    IF p_likerID = p_likedID THEN\n        SIGNAL SQLSTATE '45000'\n            SET MESSAGE_TEXT = 'Users cannot like themselves.';\n    END IF;\n\n    IF EXISTS (SELECT 1 FROM dAV1.Likes WHERE likerID = p_likerID AND likedID = p_likedID) THEN\n        SIGNAL SQLSTATE '45000'\n            SET MESSAGE_TEXT = 'Interaction already recorded.';\n    END IF;\n\n    INSERT INTO dAV1.Likes (likerID, likedID, `action`)\n    VALUES (p_likerID, p_likedID, p_action);\n\n    SET p_isMatch = CASE WHEN EXISTS (\n        SELECT 1 FROM dAV1.`Match`\n        WHERE (accountID1 = p_likerID AND accountID2 = p_likedID)\n           OR (accountID1 = p_likedID AND accountID2 = p_likerID)\n    ) THEN 1 ELSE 0 END;\nEND$$\n\n\n\n\n\n/* \n    Stored procedure to retrieve the conversation history between two users.\n    It returns all messages exchanged between the specified users, ordered by the date they were sent.\n*/\n DELIMITER $$\n\nCREATE PROCEDURE dAV1.sp_GetConversation(\n    IN currentUserID INT,\n    IN otherUserID   INT\n)\nBEGIN\n    SELECT messageID, senderAccountID, receiverAccountID, Content, SentDate\n    FROM dAV1.Message\n    WHERE (senderAccountID = currentUserID AND receiverAccountID = otherUserID)\n       OR (senderAccountID = otherUserID   AND receiverAccountID = currentUserID)\n    ORDER BY SentDate ASC;\nEND$$\n\n-- DELIMITER ;\n\n\n\n/* \n    Stored procedure to retrieve the discovery feed for a user based on their preferences.\n    It filters potential matches by age, gender, and excludes users who have already been liked or blocked by the current user.\n*/\n-- DELIMITER $$\n\nCREATE PROCEDURE dAV1.sp_GetDiscoveryFeed(\n    IN @currentUserID INT\n)\nBEGIN\n    -- Get latest preference row for this user\n    DECLARE @minAge INT;\n    DECLARE @maxAge INT;\n    DECLARE @preferredGender VARCHAR(20);\n\n    SELECT MinAge, MaxAge, PreferredGender\n    INTO   @minAge, @maxAge, @preferredGender\n    FROM dAV1.Preferences\n    WHERE accountID = @currentUserID\n    ORDER BY preferenceID DESC\n    LIMIT 1;    -- ← replaces SELECT TOP 1\n\n    SELECT p.accountID, p.Bio, p.Age, p.Gender, p.ProfilePicture\n    FROM dAV1.Profile p\n    WHERE p.accountID != @currentUserID\n    AND p.accountID NOT IN (\n        SELECT likedID FROM dAV1.Likes WHERE likerID = @currentUserID\n    )\n    AND p.accountID NOT IN (\n        SELECT blockedID FROM dAV1.BlockedAccounts WHERE blockerID = @currentUserID\n    )\n    AND (@minAge IS NULL OR p.Age >= @minAge)\n    AND (@maxAge IS NULL OR p.Age <= @maxAge)\n    AND (@preferredGender IS NULL OR p.Gender = @preferredGender);\nEND;\n\n-- DELIMITER ;\n\n\n\n/* \n    Stored procedure to delete a user account and all related data.\n    It first removes any matches involving the account to avoid foreign key issues, then deletes the account itself.\n*/  \n-- DELIMITER $$\n\nCREATE PROCEDURE dAV1.DeleteAccount(\n    IN @accountID INT\n)\nBEGIN\n    DECLARE EXIT HANDLER FOR SQLEXCEPTION\n    BEGIN\n        ROLLBACK;\n        RESIGNAL;  -- Re-raises the error\n    END;\n\n    START TRANSACTION;\n\n        -- Step 1: Remove related matches first\n        DELETE FROM dAV1.`Match`\n        WHERE accountID1 = @accountID OR accountID2 = @accountID;\n\n        -- Step 2: Now delete the account\n        DELETE FROM dAV1.Account\n        WHERE accountID = @accountID;\n\n    COMMIT;\nEND;\n-- DELIMITER ;\n\n\n\n\n-- Views for simplified data retrieval\nCREATE VIEW dAV1.vw_DiscoveryFeed AS\nSELECT p.accountID, p.Bio, p.Age, p.Gender, p.ProfilePicture\nFROM dAV1.Profile p;\n\n\n\n-- Shows BOTH profiles per match\n-- This view allows us to easily retrieve the profiles of both users involved in a match, along with the date they matched.\nCREATE VIEW dAV1.vw_MatchesWithProfiles AS\nSELECT \n    m.accountID1,\n    m.accountID2,\n    p1.Bio           AS Bio1,\n    p1.ProfilePicture AS ProfilePicture1,\n    p2.Bio           AS Bio2,\n    p2.ProfilePicture AS ProfilePicture2,\n    m.MatchedDate\nFROM dAV1.`Match` m\nJOIN dAV1.Profile p1 ON p1.accountID = m.accountID1\nJOIN dAV1.Profile p2 ON p2.accountID = m.accountID2;\n\n\n\nSELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES\nWHERE TABLE_SCHEMA = 'dAV1'\nORDER BY TABLE_NAME;\n\n\n-- Verify stored procedures exist\nSELECT ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES\nWHERE ROUTINE_SCHEMA = 'dAV1' AND ROUTINE_TYPE = 'PROCEDURE';\n\n\n-- Verify trigger exists\nSELECT TRIGGER_NAME FROM INFORMATION_SCHEMA.TRIGGERS\nWHERE TRIGGER_SCHEMA = 'dAV1' AND TRIGGER_NAME = 'trg_AutoMatch';\n\n\nSTART TRANSACTION;\n\nINSERT INTO dAV1.Account (Username, Email, PasswordHash, FirstName, LastName)\nVALUES ('user_alice', 'alice@test.com', 'hash1', 'Alice', 'A'),\n       ('user_bob',   'bob@test.com',   'hash2', 'Bob',   'B');\n\nSET @aliceID = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_alice');\nSET @bobID   = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_bob');\nSET @isMatch = 0;\n\nCALL dAV1.sp_RecordLike(@aliceID, @bobID, 'like', @isMatch);\nSELECT CONCAT('After Alice likes Bob: ', @isMatch) AS result; -- Expect 0\n\nCALL dAV1.sp_RecordLike(@bobID, @aliceID, 'like', @isMatch);\nSELECT CONCAT('After Bob likes Alice: ', @isMatch) AS result; -- Expect 1\n\nROLLBACK; -- Keeps test DB clean after each run\n\n\n\n\nSTART TRANSACTION;\n\nSET @aliceID = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_alice');\nSET @bobID   = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_bob');\nSET @isMatch = 0;\n\n-- Alice likes Bob\nCALL dAV1.sp_RecordLike(@aliceID, @bobID, 'like', @isMatch);\nSELECT CONCAT('After Alice likes Bob, isMatch = ', @isMatch) AS result; -- Expect 0\n\n-- Bob likes Alice → should trigger a match\nCALL dAV1.sp_RecordLike(@bobID, @aliceID, 'like', @isMatch);\nSELECT CONCAT('After Bob likes Alice, isMatch = ', @isMatch) AS result; -- Expect 1\n\n-- Verify match was created\nSELECT * FROM dAV1.`Match`\nWHERE (accountID1 = @aliceID AND accountID2 = @bobID)\n   OR (accountID1 = @bobID   AND accountID2 = @aliceID);\n\nROLLBACK;\n\n\n\n\nSTART TRANSACTION;\n\nSET @aliceID = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_alice');\nSET @bobID   = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_bob');\nSET @isMatch = 0;\n\n-- Alice likes Bob\nCALL dAV1.sp_RecordLike(@aliceID, @bobID, 'like', @isMatch);\nSELECT CONCAT('After Alice likes Bob, isMatch = ', @isMatch) AS result; -- Expect 0\n\n-- Bob likes Alice → should trigger a match\nCALL dAV1.sp_RecordLike(@bobID, @aliceID, 'like', @isMatch);\nSELECT CONCAT('After Bob likes Alice, isMatch = ', @isMatch) AS result; -- Expect 1\n\n-- Verify match was created\nSELECT * FROM dAV1.`Match`\nWHERE (accountID1 = @aliceID AND accountID2 = @bobID)\n   OR (accountID1 = @bobID   AND accountID2 = @aliceID);\n\nROLLBACK;\n\n\n\n\n-- Seed preferences first, then call feed\nINSERT INTO dAV1.Preferences (accountID, MinAge, MaxAge, PreferredGender)\nVALUES (@aliceID, 20, 35, 'Male');\n\nCALL dAV1.sp_GetDiscoveryFeed(@aliceID);\n-- Bob should appear; Alice herself should NOT appear\n\n\n\nSTART TRANSACTION;\nSET @aliceID = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_alice');\n\nCALL dAV1.DeleteAccount(@aliceID);\n\n-- Verify account is gone\nSELECT * FROM dAV1.Account WHERE accountID = @aliceID; -- Should be empty\n\n-- Verify cascaded deletes (Profile, Location, etc.)\nSELECT * FROM dAV1.Profile WHERE accountID = @aliceID; -- Should be empty\n\nROLLBACK;\n\n\n\n\n-- Age < 18 should fail (CHECK constraint)\nINSERT INTO dAV1.Profile (accountID, Content, Age) VALUES (1, 'test', 15);\n\n-- Bad email format should fail\nINSERT INTO dAV1.Account (Username, Email, PasswordHash)\nVALUES ('baduser', 'notanemail', 'hash');\n\n-- Duplicate username should fail\nINSERT INTO dAV1.Account (Username, Email, PasswordHash)\nVALUES ('user_alice', 'newemail@test.com', 'hash');\n\n\n\n",
+    "options": {
+        "tabSize": 4,
+        "indentSize": 4,
+        "insertSpaces": true,
+        "defaultEOL": "LF",
+        "trimAutoWhitespace": true
+    },
+    "viewState": {
+        "cursorState": [
+            {
+                "inSelectionMode": false,
+                "selectionStart": {
+                    "lineNumber": 295,
+                    "column": 1
+                },
+                "position": {
+                    "lineNumber": 295,
+                    "column": 1
+                }
+            }
+        ],
+        "viewState": {
+            "scrollLeft": 0,
+            "firstPosition": {
+                "lineNumber": 276,
+                "column": 1
+            },
+            "firstPositionDeltaTop": -22
+        },
+        "contributionsState": {
+            "editor.contrib.folding": {},
+            "editor.contrib.wordHighlighter": false
+        }
+    },
+    "contexts": [
+        {
+            "state": {
+                "start": 1,
+                "end": 1,
+                "language": "mysql",
+                "result": {
+                    "type": "text",
+                    "text": [
+                        {
+                            "type": 2,
+                            "content": "Welcome to the MySQL Shell - DB Notebook.\n\nPress Ctrl+Enter to execute the code block.\n\nExecute \\sql to switch to SQL, \\js to JavaScript and \\ts to TypeScript mode.\nExecute \\help or \\? for help;",
+                            "language": "ansi"
+                        }
+                    ]
+                },
+                "currentHeight": 28,
+                "currentSet": 1,
+                "statements": [
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 0,
+                            "length": 6
+                        },
+                        "contentStart": 0,
+                        "state": 0
+                    }
+                ]
+            },
+            "data": []
+        },
+        {
+            "state": {
+                "start": 2,
+                "end": 2,
+                "language": "mysql",
+                "result": {
+                    "type": "text",
+                    "text": [
+                        {
+                            "type": 2,
+                            "index": 0,
+                            "resultId": "da9174f2-0d25-415a-bfc5-2e0fde9b1099",
+                            "content": "OK, 0 records retrieved in 6.823ms"
+                        }
+                    ]
+                },
+                "currentHeight": 28,
+                "currentSet": 1,
+                "statements": [
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 0,
+                            "length": 42
+                        },
+                        "contentStart": 1,
+                        "state": 0
+                    }
+                ]
+            },
+            "data": []
+        },
+        {
+            "state": {
+                "start": 3,
+                "end": 4,
+                "language": "mysql",
+                "result": {
+                    "type": "resultIds",
+                    "list": [
+                        "2cc9f982-8335-4450-fe37-1dd1e7cf5001"
+                    ]
+                },
+                "currentHeight": 36,
+                "currentSet": 1,
+                "statements": [
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 0,
+                            "length": 83
+                        },
+                        "contentStart": 0,
+                        "state": 0
+                    }
+                ]
+            },
+            "data": [
+                {
+                    "tabId": "e2e46e61-192a-4110-93b5-67e97afeced6",
+                    "resultId": "2cc9f982-8335-4450-fe37-1dd1e7cf5001",
+                    "rows": [],
+                    "executionInfo": {
+                        "text": "OK, 0 records retrieved in 5.04ms"
+                    },
+                    "totalRowCount": 0,
+                    "hasMoreRows": false,
+                    "currentPage": 0,
+                    "index": 0,
+                    "sql": "SELECT TRIGGER_NAME FROM INFORMATION_SCHEMA.TRIGGERS\nWHERE TRIGGER_SCHEMA = 'dAV1'",
+                    "updatable": true,
+                    "fullTableName": "INFORMATION_SCHEMA.TRIGGERS"
+                }
+            ]
+        },
+        {
+            "state": {
+                "start": 5,
+                "end": 518,
+                "language": "mysql",
+                "result": {
+                    "type": "text",
+                    "text": [
+                        {
+                            "type": 2,
+                            "index": 0,
+                            "resultId": "8b61616f-44af-49ae-f4af-2f1a15594ed4",
+                            "content": "OK, 1 row affected in 6.434ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 1,
+                            "resultId": "690dd8f2-d87f-420c-a090-ba8d0922def0",
+                            "content": "OK, 0 records retrieved in 1ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 2,
+                            "resultId": "2e9a6ec1-816b-410d-a79b-4e135a031177",
+                            "content": "OK, 13 rows affected in 156.545ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 3,
+                            "resultId": "7a955a51-54d3-423b-e89a-e66c9d2cb887",
+                            "content": "OK, 1 row affected in 9.657ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 4,
+                            "resultId": "425fb04b-6ac0-46ca-c3a9-764e1d79400a",
+                            "content": "OK, 0 records retrieved in 0.989ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 5,
+                            "resultId": "f882a409-0693-487a-b81f-70b0c841173c",
+                            "content": "OK, 0 records retrieved in 37.75ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 6,
+                            "resultId": "c895c61c-139a-4955-b27c-19d8addcea63",
+                            "content": "OK, 0 records retrieved in 33.747ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 7,
+                            "resultId": "1ee3f857-da01-422c-814c-cc0ca9b0d754",
+                            "content": "OK, 0 records retrieved in 26.759ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 8,
+                            "resultId": "d24e1055-c738-4515-8b1b-f71ac55bcb9d",
+                            "content": "OK, 0 records retrieved in 34.323ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 9,
+                            "resultId": "7478b9f9-c7d2-44b5-b010-16dea64b285c",
+                            "content": "OK, 0 records retrieved in 31.606ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 10,
+                            "resultId": "9a4d3b28-2576-42bb-8b5c-d954c6f017be",
+                            "content": "OK, 0 records retrieved in 26.706ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 11,
+                            "resultId": "0281ded3-89f1-4ef5-ccc6-90511130d8b1",
+                            "content": "OK, 0 records retrieved in 31.291ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 12,
+                            "resultId": "9afe7498-e75a-4705-f778-b00030b2a642",
+                            "content": "OK, 0 records retrieved in 31.308ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 13,
+                            "resultId": "894756c2-1f59-4893-b9c1-3bac34ee1cef",
+                            "content": "OK, 0 records retrieved in 28.145ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 14,
+                            "resultId": "986e171b-4bd8-4f7d-c3aa-52c93131e833",
+                            "content": "OK, 0 records retrieved in 28.455ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 15,
+                            "resultId": "fcab1d32-7b4b-4cc3-f7c7-4082d1b0ff08",
+                            "content": "OK, 0 records retrieved in 33.087ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 16,
+                            "resultId": "e7c7e050-b231-4956-a783-f840b5750cd6",
+                            "content": "OK, 0 records retrieved in 29.153ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 17,
+                            "resultId": "2443bbd1-5acf-4543-b258-c200555541ec",
+                            "content": "OK, 0 records retrieved in 28.099ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 19,
+                            "resultId": "ac31d204-9a1e-42be-d00f-811c100a16db",
+                            "content": "OK, 0 records retrieved in 25.088ms"
+                        },
+                        {
+                            "type": 2,
+                            "index": 21,
+                            "resultId": "6b05ba64-3d16-4b94-d843-21d63f235d55",
+                            "content": "OK, 0 records retrieved in 14.237ms"
+                        },
+                        {
+                            "type": 0,
+                            "index": 23,
+                            "content": "MySQL Error (1064): You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '@currentUserID INT,\n    IN @otherUserID   INT\n)\nBEGIN\n    SELECT messageID, send' at line 2",
+                            "language": "ansi"
+                        }
+                    ],
+                    "executionInfo": {
+                        "text": ""
+                    }
+                },
+                "currentHeight": 28,
+                "currentSet": 1,
+                "statements": [
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 0,
+                            "length": 45
+                        },
+                        "contentStart": 0,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 45,
+                            "length": 20
+                        },
+                        "contentStart": 46,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 65,
+                            "length": 469
+                        },
+                        "contentStart": 508,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 534,
+                            "length": 20
+                        },
+                        "contentStart": 535,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 554,
+                            "length": 10
+                        },
+                        "contentStart": 555,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 564,
+                            "length": 487
+                        },
+                        "contentStart": 568,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 1051,
+                            "length": 590
+                        },
+                        "contentStart": 1055,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 1641,
+                            "length": 402
+                        },
+                        "contentStart": 1644,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 2043,
+                            "length": 727
+                        },
+                        "contentStart": 2046,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 2770,
+                            "length": 522
+                        },
+                        "contentStart": 2773,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 3292,
+                            "length": 444
+                        },
+                        "contentStart": 3296,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 3736,
+                            "length": 629
+                        },
+                        "contentStart": 3740,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 4365,
+                            "length": 485
+                        },
+                        "contentStart": 4370,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 4850,
+                            "length": 352
+                        },
+                        "contentStart": 4855,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 5202,
+                            "length": 522
+                        },
+                        "contentStart": 5206,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 5724,
+                            "length": 427
+                        },
+                        "contentStart": 5728,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 6151,
+                            "length": 464
+                        },
+                        "contentStart": 6155,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 6615,
+                            "length": 376
+                        },
+                        "contentStart": 6618,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": "$$",
+                        "span": {
+                            "start": 6991,
+                            "length": 194
+                        },
+                        "contentStart": 7173,
+                        "state": 4
+                    },
+                    {
+                        "delimiter": "$$",
+                        "span": {
+                            "start": 7185,
+                            "length": 699
+                        },
+                        "contentStart": 7186,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": "$$",
+                        "span": {
+                            "start": 7884,
+                            "length": 216
+                        },
+                        "contentStart": 8088,
+                        "state": 4
+                    },
+                    {
+                        "delimiter": "$$",
+                        "span": {
+                            "start": 8100,
+                            "length": 1103
+                        },
+                        "contentStart": 8102,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": "$$",
+                        "span": {
+                            "start": 9203,
+                            "length": 206
+                        },
+                        "contentStart": 9397,
+                        "state": 4
+                    },
+                    {
+                        "delimiter": "$$",
+                        "span": {
+                            "start": 9409,
+                            "length": 395
+                        },
+                        "contentStart": 9411,
+                        "state": 0
+                    },
+                    {
+                        "delimiter": "$$",
+                        "span": {
+                            "start": 9804,
+                            "length": 6297
+                        },
+                        "contentStart": 10067,
+                        "state": 3
+                    }
+                ]
+            },
+            "data": []
+        },
+        {
+            "state": {
+                "start": 519,
+                "end": 519,
+                "language": "mysql",
+                "currentSet": 1,
+                "statements": [
+                    {
+                        "delimiter": ";",
+                        "span": {
+                            "start": 0,
+                            "length": 0
+                        },
+                        "contentStart": 0,
+                        "state": 0
+                    }
+                ]
+            },
+            "data": []
+        }
+    ]
+}

@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LoveConnect — Your Matches</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0d0d14;
+    --surface:  #16161f;
+    --border:   #2a2a3a;
+    --rose:     #e8476a;
+    --rose-dim: #c73458;
+    --text:     #f0eee8;
+    --muted:    #7a7a90;
+    --nav-h:    68px;
+  }
+
+  html, body {
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+  }
+
+  /* ── Nav (same as feed) ── */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: var(--nav-h);
+    background: rgba(13,13,20,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2rem;
+    z-index: 100;
+  }
+
+  .nav-logo {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.6rem;
+    font-weight: 300;
+  }
+  .nav-logo span { color: var(--rose); }
+
+  .nav-links { display: flex; align-items: center; gap: 1.6rem; }
+  .nav-links a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 0.9rem;
+    letter-spacing: 0.04em;
+    transition: color 0.2s;
+  }
+  .nav-links a:hover,
+  .nav-links a.active { color: var(--text); }
+
+  .nav-user { display: flex; align-items: center; gap: 0.8rem; }
+  .nav-user span { color: var(--muted); font-size: 0.85rem; }
+  .nav-user a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 0.8rem;
+    border: 1px solid var(--border);
+    padding: 0.3rem 0.8rem;
+    border-radius: 6px;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .nav-user a:hover { border-color: var(--rose); color: var(--rose); }
+
+  /* ── Page ── */
+  main {
+    padding-top: calc(var(--nav-h) + 3rem);
+    padding-bottom: 3rem;
+    max-width: 900px;
+    margin: 0 auto;
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+
+  .page-header {
+    margin-bottom: 2.4rem;
+  }
+
+  .page-header h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 2.4rem;
+    font-weight: 400;
+    margin-bottom: 0.3rem;
+  }
+
+  .page-header p {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  /* ── Match grid ── */
+  .match-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 1.2rem;
+  }
+
+  .match-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.2s;
+    cursor: pointer;
+  }
+
+  .match-card:hover {
+    border-color: var(--rose);
+    transform: translateY(-3px);
+  }
+
+  .match-photo-wrap {
+    width: 100%;
+    aspect-ratio: 3/4;
+    overflow: hidden;
+    background: #1a1a2a;
+  }
+
+  .match-photo-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    transition: transform 0.4s ease;
+  }
+
+  .match-card:hover .match-photo-wrap img {
+    transform: scale(1.04);
+  }
+
+  .match-info {
+    padding: 1rem 1.1rem 1.2rem;
+  }
+
+  .match-name {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.3rem;
+    font-weight: 400;
+    margin-bottom: 0.25rem;
+  }
+
+  .match-meta {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-bottom: 0.8rem;
+    letter-spacing: 0.03em;
+  }
+
+  .match-date {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-bottom: 0.9rem;
+  }
+
+  /* Message input (shown on card expand) */
+  .msg-form {
+    display: none;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+  }
+
+  .match-card.expanded .msg-form { display: flex; }
+
+  .msg-form textarea {
+    background: #0d0d14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.85rem;
+    padding: 0.6rem 0.8rem;
+    resize: none;
+    height: 72px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .msg-form textarea:focus { border-color: var(--rose); }
+
+  .btn-send {
+    background: var(--rose);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 0.6rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .btn-send:hover { background: var(--rose-dim); }
+
+  .msg-status {
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .btn-unmatch {
+    width: 100%;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.5rem;
+    font-size: 0.78rem;
+    cursor: pointer;
+    margin-top: 0.4rem;
+    letter-spacing: 0.04em;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .btn-unmatch:hover { color: var(--rose); border-color: var(--rose); }
+
+  /* ── Empty state ── */
+  .empty-matches {
+    text-align: center;
+    padding: 5rem 2rem;
+    color: var(--muted);
+  }
+  .empty-matches h3 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.9rem;
+    color: var(--text);
+    margin-bottom: 0.5rem;
+  }
+  .empty-matches a {
+    display: inline-block;
+    margin-top: 1.5rem;
+    background: var(--rose);
+    color: #fff;
+    text-decoration: none;
+    padding: 0.7rem 1.6rem;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    transition: background 0.2s;
+  }
+  .empty-matches a:hover { background: var(--rose-dim); }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">Love<span>Connect</span></div>
+  <div class="nav-links">
+    <a href="/feed">Discover</a>
+    <a href="/potential">Liked</a>
+    <a href="/matches" class="active">Matches</a>
+  </div>
+  <div class="nav-user">
+    <span>{{ username }}</span>
+    <a href="/logout">Sign out</a>
+  </div>
+</nav>
+
+<main>
+  <div class="page-header">
+    <h1>Your Matches</h1>
+    <p>{{ matches|length }} connection{{ 's' if matches|length != 1 else '' }} so far</p>
+  </div>
+
+  {% if matches %}
+  <div class="match-grid">
+    {% for match in matches %}
+    <div class="match-card" id="card-{{ match.matchID }}"
+         onclick="toggleExpand({{ match.matchID }})">
+
+      <div class="match-photo-wrap">
+        <img src="{{ url_for('static', filename=match.photo) }}"
+             alt="{{ match.MatchedUsername }}"/>
+      </div>
+
+      <div class="match-info">
+        <div class="match-name">
+          {{ match.MatchedUsername }}, {{ match.MatchedAge if match.MatchedAge else '?' }}
+        </div>
+        <div class="match-meta">{{ match.MatchedGender if match.MatchedGender else 'Unknown' }}</div>
+        <div class="match-date">Matched {{ match.MatchedDate | string | truncate(10, True, '') }}</div>
+
+        <div class="msg-form" id="form-{{ match.matchID }}">
+          <textarea id="msg-{{ match.matchID }}"
+                    placeholder="Send a message..."
+                    onclick="event.stopPropagation()"></textarea>
+          <button class="btn-send"
+                  onclick="event.stopPropagation(); sendMsg({{ match.matchID }}, {{ match.MatchedAccountID }})">
+            Send ♥
+          </button>
+          <div class="msg-status" id="status-{{ match.matchID }}"></div>
+          <button class="btn-unmatch"
+                  onclick="event.stopPropagation(); unmatch({{ match.matchID }}, {{ match.MatchedAccountID }})">
+            Unmatch
+          </button>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% else %}
+  <div class="empty-matches">
+    <h3>No matches yet</h3>
+    <p>Keep swiping — your first match is just around the corner.</p>
+    <a href="/feed">Go Discover →</a>
+  </div>
+  {% endif %}
+</main>
+
+<script>
+  function toggleExpand(matchId) {
+    const card = document.getElementById(`card-${matchId}`);
+    card.classList.toggle('expanded');
+  }
+
+  async function sendMsg(matchId, receiverId) {
+    const textarea = document.getElementById(`msg-${matchId}`);
+    const status   = document.getElementById(`status-${matchId}`);
+    const content  = textarea.value.trim();
+
+    if (!content) {
+      status.textContent = 'Please type a message.';
+      return;
+    }
+
+    status.textContent = 'Sending...';
+
+    try {
+      const res = await fetch('/message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ receiver_id: receiverId, content })
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        textarea.value = '';
+        status.textContent = '✓ Message sent!';
+        setTimeout(() => { status.textContent = ''; }, 2000);
+      } else {
+        status.textContent = 'Could not send — no active match.';
+      }
+    } catch(e) {
+      status.textContent = 'Error sending message.';
+    }
+  }
+
+  async function unmatch(matchId, matchedAccountId) {
+    if (!confirm('Are you sure you want to unmatch? This cannot be undone.')) return;
+
+    try {
+      const res = await fetch('/unmatch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ match_id: matchId, matched_account_id: matchedAccountId })
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        // Remove card from page instantly
+        const card = document.getElementById(`card-${matchId}`);
+        card.style.transition = 'opacity 0.3s, transform 0.3s';
+        card.style.opacity    = '0';
+        card.style.transform  = 'scale(0.9)';
+        setTimeout(() => { card.remove(); }, 300);
+      } else {
+        alert('Could not unmatch. Please try again.');
+      }
+    } catch(e) {
+      alert('Error unmatching.');
+    }
+  }
+</script>
+</body>
+</html>

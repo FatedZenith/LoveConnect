@@ -1,0 +1,338 @@
+USE dAV1;
+
+
+/*
+   1. BASIC SELECT QUERIES
+ */
+
+/*
+    Query 1: Retrieve all unread notifications, most recent first.
+    Useful for surfacing alerts a user hasn't seen yet.
+*/
+SELECT notificationID, accountID, Message, CreatedDate
+FROM dAV1.Notifications
+WHERE IsRead = 0
+ORDER BY CreatedDate DESC;
+
+
+/*
+    Query 2: Retrieve all active Premium and Platinum subscriptions,
+    ordered by soonest expiry so renewals can be prioritized.
+*/
+SELECT subscriptionID, accountID, SubscriptionType, StartDate, EndDate
+FROM dAV1.Subscription
+WHERE SubscriptionType IN ('Premium', 'Platinum')
+  AND Status = 'Active'
+ORDER BY EndDate ASC;
+
+
+/*
+    Query 3: Retrieve all profiles within the 25–35 age range, ordered by age.
+    Represents a common discovery-feed filter.
+*/
+SELECT profileID, accountID, Bio, Age, Gender, ProfilePicture
+FROM dAV1.Profile
+WHERE Age BETWEEN 25 AND 35
+ORDER BY Age ASC;
+
+
+/*
+    Query 4: Retrieve all 'like' actions (excluding passes), most recent first.
+    Useful for auditing swipe activity or powering a "who liked you" feature.
+*/
+SELECT likerID, likedID, LikedDate
+FROM dAV1.Likes
+WHERE `action` = 'like'
+ORDER BY LikedDate DESC;
+
+
+/*
+    Query 5: Retrieve accounts created within the last 30 days.
+    Used for new-user onboarding reports or welcome-notification jobs.
+*/
+SELECT accountID, Username, Email, CreatedDate
+FROM dAV1.Account
+WHERE CreatedDate >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY)
+ORDER BY CreatedDate DESC;
+
+
+
+
+/*
+   2. JOIN QUERIES
+  */
+
+
+/*
+    Query 1: INNER JOIN — Account details paired with their profile.
+    Returns only accounts that have a profile (1:1 relationship enforced).
+*/
+SELECT a.accountID,
+       a.Username,
+       a.Email,
+       p.Bio,
+       p.Age,
+       p.Gender,
+       p.ProfilePicture
+FROM dAV1.Account a
+INNER JOIN dAV1.Profile p ON a.accountID = p.accountID
+ORDER BY a.accountID;
+
+
+/*
+    Query 2: LEFT OUTER JOIN — Accounts that have never received a like.
+    The NULL check after the LEFT JOIN identifies accounts with no matching
+    likedID rows, meaning no other user has ever liked them.
+*/
+SELECT a.accountID, a.Username, a.Email, a.CreatedDate
+FROM dAV1.Account a
+LEFT JOIN dAV1.Likes l ON a.accountID = l.likedID
+WHERE l.likedID IS NULL
+ORDER BY a.CreatedDate DESC;
+
+
+/*
+    Query 3: SELF JOIN — All mutual like pairs (both users liked each other).
+    Joins the Likes table to itself: l1 is User A liking User B,
+    l2 is User B liking User A. The l1.likerID < l1.likedID condition
+    prevents each pair from appearing twice.
+*/
+SELECT l1.likerID    AS UserA,
+       l1.likedID    AS UserB,
+       l1.LikedDate  AS UserA_LikedDate,
+       l2.LikedDate  AS UserB_LikedDate
+FROM dAV1.Likes l1
+JOIN dAV1.Likes l2
+    ON  l1.likerID = l2.likedID
+    AND l1.likedID = l2.likerID
+WHERE l1.`action` = 'like'
+  AND l2.`action` = 'like'
+  AND l1.likerID < l1.likedID;  -- avoid duplicate pairs
+
+
+/*
+    Query 4: Multiple JOINs — Messages with both sender and receiver usernames.
+    Account is joined twice using separate aliases (a1, a2) because both
+    senderAccountID and receiverAccountID reference the same Account table.
+*/
+SELECT m.messageID,
+       a1.Username  AS SenderUsername,
+       a2.Username  AS ReceiverUsername,
+       m.Content,
+       m.SentDate
+FROM dAV1.Message m
+JOIN dAV1.Account a1 ON m.senderAccountID   = a1.accountID
+JOIN dAV1.Account a2 ON m.receiverAccountID = a2.accountID
+ORDER BY m.SentDate DESC;
+
+
+/*
+    Query 5: Multiple LEFT JOINs — Accounts with subscription tier details.
+    Joins the Subscription supertype then all three subtype tables.
+    COALESCE picks the non-NULL value from whichever subtype the account belongs to.
+*/
+SELECT a.accountID,
+       a.Username,
+       s.SubscriptionType,
+       s.Status,
+       COALESCE(fr.DailySwipeLimit,   pr.DailySwipeLimit,   pl.DailySwipeLimit)   AS DailySwipeLimit,
+       COALESCE(fr.CanSeeLikes,       pr.CanSeeLikes,       pl.CanSeeLikes)        AS CanSeeLikes,
+       COALESCE(fr.ProfileBoostCount, pr.ProfileBoostCount,  pl.ProfileBoostCount) AS ProfileBoostCount
+FROM dAV1.Account a
+JOIN  dAV1.Subscription  s  ON a.accountID       = s.accountID
+LEFT JOIN dAV1.FreeUser    fr ON s.subscriptionID = fr.subscriptionID
+LEFT JOIN dAV1.PremiumUser pr ON s.subscriptionID = pr.subscriptionID
+LEFT JOIN dAV1.PlatinumUser pl ON s.subscriptionID = pl.subscriptionID
+ORDER BY s.SubscriptionType;
+
+
+
+
+/*
+   3. GROUP BY + AGGREGATE QUERIES
+ */
+
+
+/*
+    Query 1: Total likes received per account, descending.
+    COUNT aggregates 'like' actions grouped by the account being liked.
+    HAVING filters to accounts with at least one like.
+*/
+SELECT l.likedID,
+       a.Username,
+       COUNT(*) AS TotalLikesReceived
+FROM dAV1.Likes l
+JOIN dAV1.Account a ON l.likedID = a.accountID
+WHERE l.`action` = 'like'
+GROUP BY l.likedID, a.Username
+HAVING TotalLikesReceived > 0
+ORDER BY TotalLikesReceived DESC;
+
+
+/*
+    Query 2: Payment summary per account — total paid, number of payments, average.
+    Useful for billing reports and identifying high-value users.
+*/
+SELECT a.accountID,
+       a.Username,
+       COUNT(p.paymentID)  AS TotalPayments,
+       SUM(p.Amount)       AS TotalAmountPaid,
+       AVG(p.Amount)       AS AvgPaymentAmount
+FROM dAV1.Account a
+JOIN dAV1.Payment p ON a.accountID = p.accountID
+GROUP BY a.accountID, a.Username
+HAVING TotalAmountPaid > 0
+ORDER BY TotalAmountPaid DESC;
+
+
+/*
+    Query 3: Match count per account with first and most recent match dates.
+    The OR in the JOIN condition handles both sides of the match relationship
+    since a user can appear as either accountID1 or accountID2.
+*/
+SELECT a.accountID,
+       a.Username,
+       COUNT(m.matchID)   AS TotalMatches,
+       MIN(m.MatchedDate) AS FirstMatch,
+       MAX(m.MatchedDate) AS MostRecentMatch
+FROM dAV1.Account a
+LEFT JOIN dAV1.`Match` m
+       ON a.accountID = m.accountID1
+       OR a.accountID = m.accountID2
+GROUP BY a.accountID, a.Username
+HAVING TotalMatches > 0
+ORDER BY TotalMatches DESC;
+
+
+
+
+/*
+   4. SUBQUERIES
+   */
+
+
+/*
+    Query 1: SCALAR SUBQUERY — Accounts with above-average likes received.
+    The outer scalar subquery computes each account's like count inline.
+    The WHERE clause compares it against the average across all accounts
+    using a nested derived table (LikeCounts) as the base for AVG.
+*/
+SELECT a.accountID,
+       a.Username,
+       (SELECT COUNT(*)
+        FROM   dAV1.Likes l
+        WHERE  l.likedID    = a.accountID
+          AND  l.`action`   = 'like') AS LikesReceived
+FROM dAV1.Account a
+WHERE (
+        SELECT COUNT(*)
+        FROM   dAV1.Likes l
+        WHERE  l.likedID  = a.accountID
+          AND  l.`action` = 'like'
+      )
+      >
+      (
+        SELECT AVG(like_count)
+        FROM (
+            SELECT COUNT(*) AS like_count
+            FROM   dAV1.Likes
+            WHERE  `action` = 'like'
+            GROUP  BY likedID
+        ) AS LikeCounts
+      )
+ORDER BY LikesReceived DESC;
+
+
+/*
+    Query 2: CORRELATED SUBQUERY (NOT EXISTS) — Accounts that have never sent a message.
+    For each account row, NOT EXISTS re-runs the inner query correlated on
+    a.accountID. If no matching Message row is found, the account is returned.
+*/
+SELECT a.accountID, a.Username, a.Email, a.CreatedDate
+FROM dAV1.Account a
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM   dAV1.Message m
+    WHERE  m.senderAccountID = a.accountID
+)
+ORDER BY a.CreatedDate DESC;
+
+
+/*
+    Query 3: NESTED SUBQUERY — Discovery feed for a given account (replace the
+    literal 1 with the target accountID). Excludes accounts the user has already
+    liked or passed on, as well as accounts the user has blocked.
+    Mirrors the logic in sp_GetDiscoveryFeed but as a standalone query.
+*/
+SELECT p.accountID, p.Bio, p.Age, p.Gender, p.ProfilePicture
+FROM dAV1.Profile p
+WHERE p.accountID NOT IN (
+    SELECT likedID
+    FROM   dAV1.Likes
+    WHERE  likerID = 1  -- replace with target accountID
+)
+AND p.accountID NOT IN (
+    SELECT blockedID
+    FROM   dAV1.BlockedAccounts
+    WHERE  blockerID = 1  -- replace with target accountID
+)
+AND p.accountID != 1
+ORDER BY p.Age ASC
+LIMIT 20;
+
+
+
+/* ============================================================
+   6. RELATIONAL ALGEBRA NOTATION
+      Written as comment blocks with SQL equivalents below each.
+   ============================================================ */
+
+
+/*
+    Relational Algebra Query 1:
+    Find the usernames of all accounts that have sent at least one 'like'.
+
+    Notation:
+        Result ← π_Username (
+                     Account
+                     ⋈_(Account.accountID = Likes.likerID)
+                     σ_(`action` = 'like')(Likes)
+                 )
+
+    Steps:
+        1. σ_(`action` = 'like')(Likes)               — filter Likes to only 'like' rows
+        2. Account ⋈ (filtered Likes)                  — theta-join on accountID = likerID
+        3. π_Username(result)                          — project down to just Username
+*/
+SELECT DISTINCT a.Username
+FROM dAV1.Account a
+JOIN dAV1.Likes l ON a.accountID = l.likerID
+WHERE l.`action` = 'like'
+ORDER BY a.Username;
+
+
+/*
+    Relational Algebra Query 2:
+    Find all matched account pairs along with each first user's profile info
+    (Bio, Age, Gender).
+
+    Notation:
+        Result ← π_(accountID1, accountID2, Bio, Age, Gender, MatchedDate) (
+                     Match
+                     ⋈_(Match.accountID1 = Profile.accountID)
+                     Profile
+                 )
+
+    Steps:
+        1. Match ⋈_(Match.accountID1 = Profile.accountID) Profile  — theta-join
+        2. π_(accountID1, accountID2, Bio, Age, Gender, MatchedDate)(result)
+*/
+SELECT m.accountID1,
+       m.accountID2,
+       p.Bio,
+       p.Age,
+       p.Gender,
+       m.MatchedDate
+FROM dAV1.`Match` m
+JOIN dAV1.Profile p ON m.accountID1 = p.accountID
+ORDER BY m.MatchedDate DESC;

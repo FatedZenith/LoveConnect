@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LoveConnect — Potential Matches</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0d0d14;
+    --surface:  #16161f;
+    --border:   #2a2a3a;
+    --rose:     #e8476a;
+    --rose-dim: #c73458;
+    --green:    #3ecf8e;
+    --gold:     #d4a843;
+    --text:     #f0eee8;
+    --muted:    #7a7a90;
+    --nav-h:    68px;
+  }
+
+  html, body {
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+  }
+
+  /* ── Nav ── */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: var(--nav-h);
+    background: rgba(13,13,20,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2rem;
+    z-index: 100;
+  }
+
+  .nav-logo {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.6rem;
+    font-weight: 300;
+    letter-spacing: 0.03em;
+  }
+  .nav-logo span { color: var(--rose); }
+
+  .nav-links { display: flex; align-items: center; gap: 1.6rem; }
+  .nav-links a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 0.9rem;
+    letter-spacing: 0.04em;
+    transition: color 0.2s;
+  }
+  .nav-links a:hover, .nav-links a.active { color: var(--text); }
+
+  .nav-badge {
+    background: var(--rose);
+    color: #fff;
+    font-size: 0.65rem;
+    padding: 1px 6px;
+    border-radius: 10px;
+    margin-left: 4px;
+    vertical-align: middle;
+  }
+
+  .nav-user { display: flex; align-items: center; gap: 0.8rem; }
+  .nav-user span { color: var(--muted); font-size: 0.85rem; }
+  .nav-user a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 0.8rem;
+    border: 1px solid var(--border);
+    padding: 0.3rem 0.8rem;
+    border-radius: 6px;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .nav-user a:hover { border-color: var(--rose); color: var(--rose); }
+
+  /* ── Page ── */
+  main {
+    padding-top: calc(var(--nav-h) + 3rem);
+    padding-bottom: 3rem;
+    max-width: 900px;
+    margin: 0 auto;
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+
+  .page-header { margin-bottom: 2.4rem; }
+
+  .page-header h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 2.4rem;
+    font-weight: 400;
+    margin-bottom: 0.3rem;
+  }
+
+  .page-header p { color: var(--muted); font-size: 0.9rem; }
+
+  /* ── Profile grid ── */
+  .profile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 1.2rem;
+  }
+
+  .profile-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.2s;
+    position: relative;
+  }
+
+  .profile-card:hover {
+    border-color: var(--rose);
+    transform: translateY(-3px);
+  }
+
+  /* ── Match badge (shown if they liked you back) ── */
+  .match-badge {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: var(--green);
+    color: #0d0d14;
+    font-size: 0.7rem;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 20px;
+    letter-spacing: 0.06em;
+    z-index: 10;
+  }
+
+  /* ── Pending badge (waiting for them to like back) ── */
+  .pending-badge {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: rgba(212,168,67,0.2);
+    color: var(--gold);
+    border: 1px solid var(--gold);
+    font-size: 0.7rem;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 20px;
+    letter-spacing: 0.06em;
+    z-index: 10;
+  }
+
+  .photo-wrap {
+    width: 100%;
+    aspect-ratio: 3/4;
+    overflow: hidden;
+    background: #1a1a2a;
+  }
+
+  .photo-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    transition: transform 0.4s ease;
+  }
+
+  .profile-card:hover .photo-wrap img { transform: scale(1.04); }
+
+  .profile-info {
+    padding: 1rem 1.1rem 1.2rem;
+  }
+
+  .profile-name {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.3rem;
+    font-weight: 400;
+    margin-bottom: 0.25rem;
+  }
+
+  .profile-meta {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-bottom: 0.5rem;
+    letter-spacing: 0.03em;
+  }
+
+  .profile-bio {
+    font-size: 0.82rem;
+    color: rgba(240,238,232,0.7);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 0.8rem;
+  }
+
+  .liked-date {
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+
+  /* ── Unlike button ── */
+  .btn-unlike {
+    width: 100%;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.5rem;
+    font-size: 0.78rem;
+    cursor: pointer;
+    margin-top: 0.8rem;
+    letter-spacing: 0.04em;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .btn-unlike:hover { color: var(--rose); border-color: var(--rose); }
+
+  /* ── Empty state ── */
+  .empty-state {
+    text-align: center;
+    padding: 5rem 2rem;
+    color: var(--muted);
+  }
+
+  .empty-state h3 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.9rem;
+    color: var(--text);
+    margin-bottom: 0.5rem;
+  }
+
+  .empty-state a {
+    display: inline-block;
+    margin-top: 1.5rem;
+    background: var(--rose);
+    color: #fff;
+    text-decoration: none;
+    padding: 0.7rem 1.6rem;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    transition: background 0.2s;
+  }
+
+  .empty-state a:hover { background: var(--rose-dim); }
+
+  /* ── Legend ── */
+  .legend {
+    display: flex;
+    gap: 1.4rem;
+    margin-bottom: 1.6rem;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+
+  .legend-dot.green { background: var(--green); }
+  .legend-dot.gold  { background: var(--gold); }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">Love<span>Connect</span></div>
+  <div class="nav-links">
+    <a href="/feed">Discover</a>
+    <a href="/potential" class="active">
+      Liked
+      {% if profiles %}
+      <span class="nav-badge">{{ profiles|length }}</span>
+      {% endif %}
+    </a>
+    <a href="/matches">Matches</a>
+  </div>
+  <div class="nav-user">
+    <span>{{ username }}</span>
+    <a href="/logout">Sign out</a>
+  </div>
+</nav>
+
+<main>
+  <div class="page-header">
+    <h1>People You Liked</h1>
+    <p>{{ profiles|length }} profile{{ 's' if profiles|length != 1 else '' }} you swiped yes on</p>
+  </div>
+
+  {% if profiles %}
+
+  <div class="legend">
+    <div class="legend-item">
+      <div class="legend-dot green"></div>
+      <span>Matched — they liked you back</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot gold"></div>
+      <span>Pending — waiting for them to like you</span>
+    </div>
+  </div>
+
+  <div class="profile-grid">
+    {% for profile in profiles %}
+    <div class="profile-card">
+
+      <!-- Badge: Matched or Pending -->
+      {% if profile.liked_you_back %}
+      <div class="match-badge">✓ Matched</div>
+      {% else %}
+      <div class="pending-badge">⏳ Pending</div>
+      {% endif %}
+
+      <div class="photo-wrap">
+        <img src="{{ url_for('static', filename=profile.photo) }}"
+             alt="{{ profile.Username }}"/>
+      </div>
+
+      <div class="profile-info">
+        <div class="profile-name">
+          {{ profile.Username }}, {{ profile.Age if profile.Age else '?' }}
+        </div>
+        <div class="profile-meta">
+          {{ profile.Gender if profile.Gender else 'Unknown' }}
+        </div>
+        <div class="profile-bio">
+          {{ profile.Bio }}
+        </div>
+        <div class="liked-date">
+          Liked {{ profile.LikedDate | string | truncate(10, True, '') }}
+        </div>
+        <button class="btn-unlike"
+                id="unlike-{{ profile.accountID }}"
+                onclick="unlikeProfile({{ profile.accountID }}, this)">
+          Unlike — return to feed
+        </button>
+      </div>
+
+    </div>
+    {% endfor %}
+  </div>
+
+  {% else %}
+  <div class="empty-state">
+    <h3>No likes yet</h3>
+    <p>Start swiping to see who you're interested in.</p>
+    <a href="/feed">Go Discover →</a>
+  </div>
+  {% endif %}
+</main>
+
+<script>
+  async function unlikeProfile(accountId, btn) {
+    if (!confirm('Remove this like? They will reappear in your discover feed.')) return;
+
+    btn.textContent = 'Removing...';
+    btn.disabled = true;
+
+    try {
+      const res = await fetch('/unlike', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ liked_id: accountId })
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        // Fade out and remove the card
+        const card = btn.closest('.profile-card');
+        card.style.transition = 'opacity 0.3s, transform 0.3s';
+        card.style.opacity    = '0';
+        card.style.transform  = 'scale(0.9)';
+        setTimeout(() => { card.remove(); }, 300);
+      } else {
+        btn.textContent = 'Error — try again';
+        btn.disabled = false;
+      }
+    } catch(e) {
+      btn.textContent = 'Error — try again';
+      btn.disabled = false;
+    }
+  }
+</script>
+</body>
+</html>

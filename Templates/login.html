@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LoveConnect — Sign In</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0d0d14;
+    --surface:   #16161f;
+    --border:    #2a2a3a;
+    --rose:      #e8476a;
+    --rose-dim:  #c73458;
+    --gold:      #d4a843;
+    --text:      #f0eee8;
+    --muted:     #7a7a90;
+    --input-bg:  #1e1e2a;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+  }
+
+  body {
+    display: flex;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ── Left panel: branding ── */
+  .branding {
+    flex: 1;
+    background:
+      linear-gradient(160deg, rgba(232,71,106,0.18) 0%, rgba(13,13,20,0.95) 60%),
+      url("{{ url_for('static', filename='images/profile1.PNG') }}") center/cover no-repeat;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 3rem;
+    position: relative;
+  }
+
+  .branding::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, transparent 60%, var(--bg) 100%);
+    pointer-events: none;
+  }
+
+  .branding-content { position: relative; z-index: 1; }
+
+  .logo {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 3.2rem;
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    margin-bottom: 0.6rem;
+  }
+
+  .logo span { color: var(--rose); }
+
+  .tagline {
+    font-size: 0.95rem;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  /* ── Right panel: form ── */
+  .form-panel {
+    width: 420px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3rem 2.5rem;
+    background: var(--bg);
+  }
+
+  .form-box { width: 100%; }
+
+  .form-box h2 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 2rem;
+    font-weight: 400;
+    margin-bottom: 0.4rem;
+  }
+
+  .form-box p {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-bottom: 2.2rem;
+  }
+
+  .form-box p a {
+    color: var(--rose);
+    text-decoration: none;
+  }
+
+  .field { margin-bottom: 1.2rem; }
+
+  .field label {
+    display: block;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.5rem;
+  }
+
+  .field input {
+    width: 100%;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.8rem 1rem;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.95rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .field input:focus { border-color: var(--rose); }
+
+  .error-msg {
+    background: rgba(232,71,106,0.12);
+    border: 1px solid rgba(232,71,106,0.35);
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    font-size: 0.85rem;
+    color: var(--rose);
+    margin-bottom: 1.2rem;
+  }
+
+  .btn-primary {
+    width: 100%;
+    background: var(--rose);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 0.9rem;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1rem;
+    font-weight: 500;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: background 0.2s, transform 0.1s;
+    margin-top: 0.4rem;
+  }
+
+  .btn-primary:hover  { background: var(--rose-dim); }
+  .btn-primary:active { transform: scale(0.98); }
+
+  .divider {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 1.6rem 0;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+
+  .divider::before,
+  .divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* ── Mobile ── */
+  @media (max-width: 700px) {
+    .branding { display: none; }
+    .form-panel { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="branding">
+  <div class="branding-content">
+    <div class="logo">Love<span>Connect</span></div>
+    <div class="tagline">Find your connection</div>
+  </div>
+</div>
+
+<div class="form-panel">
+  <div class="form-box">
+    <h2>Welcome back</h2>
+    <p>Don't have an account? <a href="/register">Create one</a></p>
+
+    {% if error %}
+    <div class="error-msg">{{ error }}</div>
+    {% endif %}
+
+    <form method="POST" action="/login">
+      <div class="field">
+        <label>Email</label>
+        <input type="email" name="email" placeholder="you@email.com" required autocomplete="email"/>
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" name="password" placeholder="••••••••" required autocomplete="current-password"/>
+      </div>
+      <button class="btn-primary" type="submit">Sign In</button>
+    </form>
+
+    <div class="divider">or</div>
+    <a href="/register" style="display:block; text-align:center; color:var(--muted); font-size:0.9rem; text-decoration:none;">
+      Create a new account →
+    </a>
+  </div>
+</div>
+
+</body>
+</html>

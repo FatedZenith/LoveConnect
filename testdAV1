@@ -1,0 +1,514 @@
+CREATE DATABASE IF NOT EXISTS datingApp_TEST;
+USE datingApp_TEST;
+
+
+/* 
+    SQL Script for Dating App Version 1.0
+    03/15/2026
+    This script creates the database schema for a dating application, including tables for accounts, 
+    profiles, photos, messages, conversations, notifications, likes, matches, preferences, blocked accounts, 
+    reports, locations, and payments. It also includes a trigger for automatic matching and a stored
+    procedure for recording likes and determining matches.
+*/
+
+
+
+DROP SCHEMA IF EXISTS dAV1;
+CREATE SCHEMA dAV1;
+USE dAV1;
+
+
+
+CREATE TABLE dAV1.Account (
+    accountID INT NOT NULL AUTO_INCREMENT,
+    Username VARCHAR(50) NOT NULL UNIQUE,
+    Email VARCHAR(100) NOT NULL UNIQUE,
+        CONSTRAINT CHK_Email CHECK (Email LIKE '%@%.%'),  -- Basic email format check
+    PasswordHash VARCHAR(255) NOT NULL,
+    FirstName VARCHAR(50) NULL,
+    LastName VARCHAR(50) NULL,
+    CreatedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT PK_Account PRIMARY KEY(accountID),
+    LastLogin DATETIME NULL
+);
+
+
+
+CREATE TABLE dAV1.Profile (
+    profileID INT NOT NULL AUTO_INCREMENT,           -- ← Simple PK
+    accountID INT NOT NULL UNIQUE,  -- 1:1 with Account
+    Content LONGTEXT NOT NULL,
+    CreatedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    Bio VARCHAR(500) NULL,
+    Age INT NULL,
+    Gender VARCHAR(20) NULL,
+    ProfilePicture VARCHAR(255) NULL,
+    CONSTRAINT PK_Profile PRIMARY KEY (profileID), -- ← Simple PK
+    CONSTRAINT check_age CHECK (Age >= 18 AND Age <= 100),  -- Age constraint   
+    FOREIGN KEY (accountID) REFERENCES dAV1.Account(accountID) ON DELETE CASCADE
+);
+
+
+CREATE TABLE dAV1.Photos (
+    photoID      INT NOT NULL AUTO_INCREMENT,
+    profileID    INT NOT NULL,
+    PhotoURL     VARCHAR(255) NOT NULL,
+    UploadedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT PK_Photos PRIMARY KEY (photoID),           -- ← Simple PK
+    CONSTRAINT FK_Photos_Profile FOREIGN KEY (profileID)
+        REFERENCES dAV1.Profile(profileID) ON DELETE CASCADE
+);
+
+
+CREATE TABLE dAV1.Message (
+    messageID         INT NOT NULL AUTO_INCREMENT,
+    senderAccountID   INT NOT NULL,
+    receiverAccountID INT NOT NULL,
+    Content           LONGTEXT NOT NULL,
+    SentDate          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT PK_Message PRIMARY KEY (messageID),
+    -- ← NO CASCADE on either FK; dual cascade to same table causes issues
+    -- Account deletion should be handled via sp_DeleteAccount or soft-delete
+    CONSTRAINT FK_Message_Sender   FOREIGN KEY (senderAccountID)
+        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION,
+    CONSTRAINT FK_Message_Receiver FOREIGN KEY (receiverAccountID)
+        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION
+);
+
+
+CREATE TABLE dAV1.Conversation (
+    conversationID INT NOT NULL AUTO_INCREMENT,
+    accountID1     INT NOT NULL,
+    accountID2     INT NOT NULL,
+    CONSTRAINT PK_Conversation PRIMARY KEY (conversationID),
+    -- ← NO CASCADE on either; same dual-path issue
+    CONSTRAINT FK_Conversation_Account1 FOREIGN KEY (accountID1)
+        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION,
+    CONSTRAINT FK_Conversation_Account2 FOREIGN KEY (accountID2)
+        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION
+);
+
+
+
+CREATE TABLE dAV1.Notifications (
+    notificationID INT NOT NULL AUTO_INCREMENT,  
+    accountID INT NOT NULL,
+    Message VARCHAR(255) NOT NULL,
+    IsRead TINYINT(1) NOT NULL DEFAULT 0,
+    CreatedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT PK_Notifications PRIMARY KEY (notificationID), 
+    CONSTRAINT FK_Notifications_Account FOREIGN KEY (accountID)
+        REFERENCES dAV1.Account(accountID) ON DELETE CASCADE
+);
+
+
+
+CREATE TABLE dAV1.Likes (
+    likerID INT NOT NULL,           -- Who liked
+    likedID INT NOT NULL,           -- Who was liked
+    LikedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `action` VARCHAR(10) NOT NULL DEFAULT 'like',  -- 'like'/'pass'
+    CONSTRAINT PK_Likes PRIMARY KEY (likerID, likedID),  -- Composite = WEAK ENTITY
+    CONSTRAINT CK_Likes_action CHECK (`action` IN ('like', 'pass')),
+    CONSTRAINT FK_Likes_Liker FOREIGN KEY (likerID) REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION,
+    CONSTRAINT FK_Likes_Liked FOREIGN KEY (likedID) REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION
+);
+
+
+
+
+CREATE TABLE dAV1.`Match` (
+    matchID INT NOT NULL AUTO_INCREMENT,
+    accountID1 INT NOT NULL,
+    accountID2 INT NOT NULL,
+    MatchedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT PK_Match PRIMARY KEY (matchID),
+    CONSTRAINT FK_Match_Account1 FOREIGN KEY (accountID1)
+        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION,
+    CONSTRAINT FK_Match_Account2 FOREIGN KEY (accountID2)
+        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION
+);
+
+
+
+
+CREATE TABLE dAV1.Preferences (
+    preferenceID INT NOT NULL AUTO_INCREMENT,
+    accountID INT NOT NULL,
+    MinAge INT NULL,
+    MaxAge INT NULL,
+    PreferredGender VARCHAR(20),
+    PRIMARY KEY (accountID, preferenceID),  -- Composite PK
+    KEY(preferenceID),
+    FOREIGN KEY (accountID) REFERENCES dAV1.Account(accountID) ON DELETE CASCADE
+);
+
+
+
+CREATE TABLE dAV1.BlockedAccounts (
+    blockerID INT NOT NULL,         -- Who blocked
+    blockedID INT NOT NULL,         -- Who was blocked
+    BlockedDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT PK_BlockedAccounts PRIMARY KEY (blockerID, blockedID),
+    CONSTRAINT FK_Blocked_Blocker FOREIGN KEY (blockerID)
+        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION,
+    CONSTRAINT FK_Blocked_Blocked FOREIGN KEY (blockedID)
+        REFERENCES dAV1.Account(accountID) ON DELETE NO ACTION
+);
+
+
+
+CREATE TABLE dAV1.Report (
+    reportID INT NOT NULL AUTO_INCREMENT,
+    accountID INT NOT NULL,          -- Reporter
+    reportedAccountID INT NOT NULL,   -- The account being reported
+    Reason VARCHAR(255),
+    PRIMARY KEY (accountID, reportID),  -- Composite PK
+    KEY(reportID),
+    FOREIGN KEY (accountID) REFERENCES dAV1.Account(accountID),
+    FOREIGN KEY (reportedAccountID) REFERENCES dAV1.Account(accountID)
+);
+
+
+
+CREATE TABLE dAV1.Location (
+    locationID    INT NOT NULL AUTO_INCREMENT,
+    accountID INT NOT NULL,
+    Latitude FLOAT NULL,
+    Longitude FLOAT NULL,
+    Country VARCHAR(50)  NULL,
+    StateProvince VARCHAR(100) NULL,
+    UpdatedDate   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT PK_Location PRIMARY KEY(locationID),
+    CONSTRAINT FK_Location_Account FOREIGN KEY (accountID)
+        REFERENCES dAV1.Account(accountID) ON DELETE CASCADE
+);
+
+
+CREATE TABLE dAV1.Payment (
+    paymentID INT NOT NULL AUTO_INCREMENT,        
+    accountID INT NOT NULL,
+    Amount DECIMAL(10, 2) NOT NULL,
+    PaymentDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT PK_Payment PRIMARY KEY(paymentID), 
+    CONSTRAINT FK_Payment_Account FOREIGN KEY (accountID)
+     REFERENCES dAV1.Account(accountID) ON DELETE CASCADE
+);
+
+
+/* 
+    Trigger to automatically create a match when two users like each other.
+    It checks for mutual likes and ensures that a match is only created once per pair of users.
+*/
+DELIMITER $$
+CREATE TRIGGER dAV1.trg_AutoMatch
+AFTER INSERT ON dAV1.Likes
+FOR EACH ROW
+BEGIN
+    DECLARE v_mutualLike INT DEFAULT 0;
+    DECLARE v_matchExists INT DEFAULT 0;
+    SELECT COUNT(*) INTO v_mutualLike
+    FROM dAV1.Likes
+    WHERE likerID = NEW.likedID
+      AND likedID = NEW.likerID
+      AND `action` = 'like';
+    SELECT COUNT(*) INTO v_matchExists
+    FROM dAV1.`Match`
+    WHERE (accountID1 = NEW.likerID AND accountID2 = NEW.likedID)
+    OR (accountID1 = NEW.likedID AND accountID2 = NEW.likerID);
+    IF NEW.`action` = 'like' AND v_mutualLike > 0 AND v_matchExists = 0 THEN
+        INSERT INTO dAV1.`Match` (accountID1, accountID2)
+        VALUES (NEW.likerID, NEW.likedID);
+    END IF;
+END$$
+
+
+
+
+/* 
+    Stored procedure to record a like or pass action and determine if it results in a match.
+    It validates input, checks for existing interactions, and returns whether a match was created.
+*/
+DELIMITER $$
+
+CREATE PROCEDURE dAV1.sp_RecordLike(
+    IN  p_likerID INT,
+    IN  p_likedID INT,
+    IN  p_action  VARCHAR(10),
+    OUT p_isMatch TINYINT(1)
+)
+BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION RESIGNAL;
+
+    SET p_isMatch = 0;  -- safe default
+
+    IF p_action NOT IN ('like', 'pass') THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Invalid action. Must be ''like'' or ''pass''.';
+    END IF;
+
+    IF p_likerID = p_likedID THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Users cannot like themselves.';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM dAV1.Likes WHERE likerID = p_likerID AND likedID = p_likedID) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Interaction already recorded.';
+    END IF;
+
+    INSERT INTO dAV1.Likes (likerID, likedID, `action`)
+    VALUES (p_likerID, p_likedID, p_action);
+
+    SET p_isMatch = CASE WHEN EXISTS (
+        SELECT 1 FROM dAV1.`Match`
+        WHERE (accountID1 = p_likerID AND accountID2 = p_likedID)
+           OR (accountID1 = p_likedID AND accountID2 = p_likerID)
+    ) THEN 1 ELSE 0 END;
+END$$
+
+
+
+
+
+/* 
+    Stored procedure to retrieve the conversation history between two users.
+    It returns all messages exchanged between the specified users, ordered by the date they were sent.
+*/
+ DELIMITER $$
+
+CREATE PROCEDURE dAV1.sp_GetConversation(
+    IN p_currentUserID INT,
+    IN p_otherUserID   INT
+)
+BEGIN
+    SELECT messageID, senderAccountID, receiverAccountID, Content, SentDate
+    FROM dAV1.Message
+    WHERE (senderAccountID = p_currentUserID AND receiverAccountID = p_otherUserID)
+       OR (senderAccountID = p_otherUserID   AND receiverAccountID = p_currentUserID)
+    ORDER BY SentDate ASC;
+END$$
+
+-- DELIMITER ;
+
+
+
+/* 
+    Stored procedure to retrieve the discovery feed for a user based on their preferences.
+    It filters potential matches by age, gender, and excludes users who have already been liked or blocked by the current user.
+*/
+DELIMITER $$
+
+CREATE PROCEDURE dAV1.sp_GetDiscoveryFeed(
+    IN p_currentUserID INT
+)
+BEGIN
+    DECLARE v_minAge INT;
+    DECLARE v_maxAge INT;
+    DECLARE v_preferredGender VARCHAR(20);
+
+    -- Get latest preference row for this user
+    SELECT MinAge, MaxAge, PreferredGender
+    INTO   v_minAge, v_maxAge, v_preferredGender
+    FROM dAV1.Preferences
+    WHERE accountID = p_currentUserID
+    ORDER BY preferenceID DESC
+    LIMIT 1;
+
+    SELECT p.accountID, p.Bio, p.Age, p.Gender, p.ProfilePicture
+    FROM dAV1.Profile p
+    WHERE p.accountID != p_currentUserID
+    AND p.accountID NOT IN (
+        SELECT likedID FROM dAV1.Likes WHERE likerID = p_currentUserID
+    )
+    AND p.accountID NOT IN (
+        SELECT blockedID FROM dAV1.BlockedAccounts WHERE blockerID = p_currentUserID
+    )
+    AND (v_minAge IS NULL OR p.Age >= v_minAge)
+    AND (v_maxAge IS NULL OR p.Age <= v_maxAge)
+    AND (v_preferredGender IS NULL OR p.Gender = v_preferredGender);
+END$$
+
+
+-- DELIMITER ;
+
+
+
+/* 
+    Stored procedure to delete a user account and all related data.
+    It first removes any matches involving the account to avoid foreign key issues, then deletes the account itself.
+*/  
+DELIMITER $$
+
+CREATE PROCEDURE dAV1.DeleteAccount(
+    IN p_accountID INT
+)
+BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;  -- Re-raises the error
+    END;
+
+    START TRANSACTION;
+
+        -- Step 1: Remove related matches first
+        DELETE FROM dAV1.`Match`
+        WHERE accountID1 = p_accountID OR accountID2 = p_accountID;
+
+        -- Step 2: Now delete the account
+        DELETE FROM dAV1.Account
+        WHERE accountID = p_accountID;
+
+    COMMIT;
+END$$
+-- DELIMITER ;
+
+
+
+
+-- Views for simplified data retrieval
+CREATE VIEW dAV1.vw_DiscoveryFeed AS
+SELECT p.accountID, p.Bio, p.Age, p.Gender, p.ProfilePicture
+FROM dAV1.Profile p;
+
+
+-- Shows BOTH profiles per match
+-- This view allows us to easily retrieve the profiles of both users involved in a match, along with the date they matched.
+
+
+CREATE VIEW dAV1.vw_MatchesWithProfiles AS
+SELECT 
+    m.accountID1,
+    m.accountID2,
+    p1.Bio           AS Bio1,
+    p1.ProfilePicture AS ProfilePicture1,
+    p2.Bio           AS Bio2,
+    p2.ProfilePicture AS ProfilePicture2,
+    m.MatchedDate
+FROM dAV1.`Match` m
+JOIN dAV1.Profile p1 ON p1.accountID = m.accountID1
+JOIN dAV1.Profile p2 ON p2.accountID = m.accountID2;
+
+
+
+SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
+WHERE TABLE_SCHEMA = 'dAV1'
+ORDER BY TABLE_NAME;
+
+
+-- Verify stored procedures exist
+SELECT ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES
+WHERE ROUTINE_SCHEMA = 'dAV1' AND ROUTINE_TYPE = 'PROCEDURE';
+
+
+-- Verify trigger exists
+SELECT TRIGGER_NAME FROM INFORMATION_SCHEMA.TRIGGERS
+WHERE TRIGGER_SCHEMA = 'dAV1' AND TRIGGER_NAME = 'trg_AutoMatch';
+
+
+START TRANSACTION;
+
+INSERT INTO dAV1.Account (Username, Email, PasswordHash, FirstName, LastName)
+VALUES ('user_alice', 'alice@test.com', 'hash1', 'Alice', 'A'),
+       ('user_bob',   'bob@test.com',   'hash2', 'Bob',   'B');
+
+SET @aliceID = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_alice');
+SET @bobID   = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_bob');
+SET @isMatch = 0;
+
+CALL dAV1.sp_RecordLike(@aliceID, @bobID, 'like', @isMatch);
+SELECT CONCAT('After Alice likes Bob: ', @isMatch) AS result; -- Expect 0
+
+CALL dAV1.sp_RecordLike(@bobID, @aliceID, 'like', @isMatch);
+SELECT CONCAT('After Bob likes Alice: ', @isMatch) AS result; -- Expect 1
+
+ROLLBACK; -- Keeps test DB clean after each run
+
+
+
+
+START TRANSACTION;
+
+SET @aliceID = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_alice');
+SET @bobID   = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_bob');
+SET @isMatch = 0;
+
+-- Alice likes Bob
+CALL dAV1.sp_RecordLike(@aliceID, @bobID, 'like', @isMatch);
+SELECT CONCAT('After Alice likes Bob, isMatch = ', @isMatch) AS result; -- Expect 0
+
+-- Bob likes Alice → should trigger a match
+CALL dAV1.sp_RecordLike(@bobID, @aliceID, 'like', @isMatch);
+SELECT CONCAT('After Bob likes Alice, isMatch = ', @isMatch) AS result; -- Expect 1
+
+-- Verify match was created
+SELECT * FROM dAV1.`Match`
+WHERE (accountID1 = @aliceID AND accountID2 = @bobID)
+   OR (accountID1 = @bobID   AND accountID2 = @aliceID);
+
+ROLLBACK;
+
+
+
+
+START TRANSACTION;
+
+SET @aliceID = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_alice');
+SET @bobID   = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_bob');
+SET @isMatch = 0;
+
+-- Alice likes Bob
+CALL dAV1.sp_RecordLike(@aliceID, @bobID, 'like', @isMatch);
+SELECT CONCAT('After Alice likes Bob, isMatch = ', @isMatch) AS result; -- Expect 0
+
+-- Bob likes Alice → should trigger a match
+CALL dAV1.sp_RecordLike(@bobID, @aliceID, 'like', @isMatch);
+SELECT CONCAT('After Bob likes Alice, isMatch = ', @isMatch) AS result; -- Expect 1
+
+-- Verify match was created
+SELECT * FROM dAV1.`Match`
+WHERE (accountID1 = @aliceID AND accountID2 = @bobID)
+   OR (accountID1 = @bobID   AND accountID2 = @aliceID);
+
+ROLLBACK;
+
+
+
+
+-- Seed preferences first, then call feed
+INSERT INTO dAV1.Preferences (accountID, MinAge, MaxAge, PreferredGender)
+VALUES (@aliceID, 20, 35, 'Male');
+
+CALL dAV1.sp_GetDiscoveryFeed(@aliceID);
+-- Bob should appear; Alice herself should NOT appear
+
+
+
+START TRANSACTION;
+SET @aliceID = (SELECT accountID FROM dAV1.Account WHERE Username = 'user_alice');
+
+CALL dAV1.DeleteAccount(@aliceID);
+
+-- Verify account is gone
+SELECT * FROM dAV1.Account WHERE accountID = @aliceID; -- Should be empty
+
+-- Verify cascaded deletes (Profile, Location, etc.)
+SELECT * FROM dAV1.Profile WHERE accountID = @aliceID; -- Should be empty
+
+ROLLBACK;
+
+
+
+
+-- Age < 18 should fail (CHECK constraint)
+INSERT INTO dAV1.Profile (accountID, Content, Age) VALUES (1, 'test', 15);
+
+-- Bad email format should fail
+INSERT INTO dAV1.Account (Username, Email, PasswordHash)
+VALUES ('baduser', 'notanemail', 'hash');
+
+-- Duplicate username should fail
+INSERT INTO dAV1.Account (Username, Email, PasswordHash)
+VALUES ('user_alice', 'newemail@test.com', 'hash');
+
